@@ -19,7 +19,7 @@ reinstall, profile preservation and uninstall of the exact packages.
 | Platform | Verified scope | Open work |
 |---|---|---|
 | Windows 11 x64 | Supported release target with native D3D11 video. Development checks include high-DPI controls and owned dialogs | Visible playlist drag, installed Jump Lists, physical HDR and audio, broader displays and matched IINA captures |
-| macOS | Apple Silicon app and launcher cross-linked with a macOS 13 minimum. [Build and smoke procedure](verification.md#macos-development-bundle-smoke-workflow-2026-12-02) | Native bundle, visible playback, input, menus, dialogs, fullscreen and shutdown |
+| macOS | [Apple Silicon development bundle](verification.md#apple-silicon-playback-and-document-opens-2026-12-26) verified visible playback, fullscreen restoration, file and folder opens, two players and shutdown on macOS 26.3.1 | Input, menus, dialogs, recent documents, other displays, audio and HDR |
 | Linux x64 | Full application builds and isolated X11 and Wayland runs for playback, playlist transfers and accessibility | Broader compositor, desktop service, hardware and packaging coverage |
 | Other Windows targets | Verification pending | Windows on ARM64 and other Windows versions |
 
