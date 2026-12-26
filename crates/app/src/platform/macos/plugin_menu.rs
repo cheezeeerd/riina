@@ -1,9 +1,8 @@
 use block2::RcBlock;
 use objc2::{MainThreadMarker, rc::Retained, runtime::ProtocolObject};
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuDidBeginTrackingNotification, NSView};
+use objc2_app_kit::{NSApplication, NSMenu, NSMenuDidBeginTrackingNotification};
 use objc2_foundation::{NSNotification, NSNotificationCenter, NSObjectProtocol, NSString};
-use slint::winit_030::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use slint::{ComponentHandle, winit_030::WinitWindowAccessor};
+use slint::ComponentHandle;
 use std::ptr::NonNull;
 
 pub(crate) struct MacPluginMenuObserver {
@@ -15,22 +14,9 @@ impl MacPluginMenuObserver {
     pub(crate) fn new(
         window: &crate::PlayerWindow,
         host: crate::plugin_host::PluginHostHandle,
-    ) -> Result<Self, String> {
-        let window_identity = window
-            .window()
-            .with_winit_window(|window| {
-                let handle = window.window_handle().ok()?;
-                let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
-                    return None;
-                };
-                // SAFETY: the borrowed AppKit handle points to this live Winit window's NSView.
-                let view = unsafe { &*handle.ns_view.as_ptr().cast::<NSView>() };
-                view.window()
-                    .map(|window| Retained::as_ptr(&window) as usize)
-            })
-            .flatten()
-            .ok_or_else(|| "Could not identify the player window for its Plugin menu".to_owned())?;
-
+    ) -> Self {
+        // Slint creates the native window after the plugin host is installed.
+        let player = window.as_weak();
         let notification_center = NSNotificationCenter::defaultCenter();
         let menu_title = window
             .global::<riina_ui::ApplicationMenuText>()
@@ -55,9 +41,10 @@ impl MacPluginMenuObserver {
             // windows therefore observe the same notification; only the key
             // window owning this observer may refresh its player-scoped plugins.
             let application = NSApplication::sharedApplication(main_thread);
-            if application
-                .keyWindow()
-                .is_some_and(|active| Retained::as_ptr(&active) as usize == window_identity)
+            if let Some(active) = application.keyWindow()
+                && let Some(player) = player.upgrade()
+                && let Some(owner) = super::fullscreen::native_window(player.window())
+                && std::ptr::eq(&*active, &*owner)
             {
                 // The menu can finish tracking while its plugin host is shutting down.
                 let _ = host.notify_menu_update();
@@ -73,10 +60,10 @@ impl MacPluginMenuObserver {
                 &block,
             )
         };
-        Ok(Self {
+        Self {
             notification_center,
             observer,
-        })
+        }
     }
 }
 
