@@ -17,11 +17,25 @@ with patch.object(sys, "path", [str(SCRIPTS), *sys.path]):
 
 
 class MacOSWorkAreaSmokeTests(unittest.TestCase):
+    def test_fullscreen_accepts_the_camera_inset_but_not_the_dock(self):
+        display = {"X": -1728, "Y": 0, "Width": 1728, "Height": 1117}
+        safe = {**display, "Y": 32, "Height": 1085}
+        work = {**display, "Y": 33, "Width": 1661, "Height": 1084}
+        metadata = {"display_bounds": [display], "display_work_areas": [work]}
+        fills = FUNCTIONS["fills_display"]
+        self.assertTrue(fills(display, metadata))
+        self.assertFalse(fills(safe, metadata))
+        metadata["display_safe_areas"] = [safe]
+        self.assertTrue(fills({**safe, "Y": 33, "Height": 1084}, metadata))
+        self.assertFalse(fills(work, metadata))
+        self.assertFalse(fills({**safe, "X": 0}, metadata))
+
     def test_requires_a_centered_frame_with_one_axis_at_the_work_area_limit(self):
         area = {"X": -2770, "Y": 40, "Width": 2770, "Height": 1500}
+        metadata = {"display_work_areas": [area]}
         centered = {"X": -2647, "Y": 40, "Width": 2524, "Height": 1500}
         fits = FUNCTIONS["fills_work_area"]
-        self.assertTrue(fits(centered, [area]))
+        self.assertTrue(fits(centered, metadata))
         for bounds in (
             {**centered, "Y": 10},
             {**centered, "X": -2760},
@@ -29,7 +43,7 @@ class MacOSWorkAreaSmokeTests(unittest.TestCase):
             {"X": -2285, "Y": 240, "Width": 1800, "Height": 1100},
         ):
             with self.subTest(bounds=bounds):
-                self.assertFalse(fits(bounds, [area]))
+                self.assertFalse(fits(bounds, metadata))
 
 
 class MacOSDocumentSmokeTests(unittest.TestCase):
