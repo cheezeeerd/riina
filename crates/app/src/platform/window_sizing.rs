@@ -9,7 +9,7 @@ use slint::winit_030::{
 mod configure;
 #[cfg(target_os = "linux")]
 pub(crate) use super::unix::compact_resize::WorkAreaWatch;
-pub(crate) use configure::ResizeRequests;
+pub(crate) use configure::{ResizeRequests, matches_resize};
 
 pub(crate) const USES_NATIVE_RESIZE_FILTER: bool = cfg!(target_os = "windows");
 

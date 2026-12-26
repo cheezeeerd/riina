@@ -613,7 +613,8 @@ fn resize_filter(
         } else if resize_requests.restore_latest(window, requested) {
             return EventResult::PreventDefault;
         }
-        let changed = requested != previous_size.get();
+        let changed =
+            !window_sizing::matches_resize(previous_size.get(), requested, window.scale_factor());
         native_sizing.observe_resize(&app, window, requested);
         if !pending_for_restored_frame
             && !plugin_frame
