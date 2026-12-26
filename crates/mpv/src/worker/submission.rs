@@ -13,6 +13,9 @@ use riina_core::{
 use serde_json::Value;
 use std::{time::Instant, vec::IntoIter};
 
+#[cfg(unix)]
+mod load_paths;
+
 // Leave room for playback events and for unrelated native requests.
 const PLAYLIST_CHUNK: usize = 64;
 
@@ -109,6 +112,8 @@ impl WorkerState {
         stream: Option<stream::StreamLoad>,
         edit: Option<Edit>,
     ) -> Result<(), String> {
+        #[cfg(unix)]
+        let plan = load_paths::resolve(&command, plan)?;
         if matches!(&command, Command::OpenShuffledPlaylist(paths) if paths.len() == 1) {
             self.install_playlist_end_hook(handle);
         }

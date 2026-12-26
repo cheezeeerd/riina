@@ -519,6 +519,11 @@ the command replies and reads the native queue before planning that operation.
 Wake notifications still reach the worker while incoming commands retain their
 submission order.
 
+On Unix, the worker resolves relative media paths in application load commands
+before submitting any part of a playlist. This keeps playback and export in
+the same directory even if a launcher left a stale `PWD` for mpv. Native input
+actions keep their original arguments.
+
 Playlist export takes the observed queue after the destination is confirmed.
 The shared M3U8 formatter resolves relative media against the process working
 directory and preserves engine URLs. A local file URL preserves whitespace
