@@ -38,10 +38,10 @@
   },
   {
     "name": "os_pipe",
-    "version": "1.2.3",
+    "version": "1.2.4",
     "declared_license": "MIT",
     "selected_license": "MIT",
-    "retained_notice": "licenses/os_pipe-1.2.3-MIT.txt",
+    "retained_notice": "licenses/os_pipe-1.2.4-MIT.txt",
     "notice_sha256": "8f71659370c5268d9a1dc962a46232540e8fca63462586d8efaa95aab492a208",
     "resolved_features": [
       "io_safety"

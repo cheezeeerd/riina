@@ -21,11 +21,11 @@ glow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 semver = "=1.0.28"
-unicode-segmentation = "=1.13.3"
+unicode-segmentation = "=1.14.0"
 sha2 = "=0.11.3"
 md-5 = "=0.11.0"
 url.workspace = true
-chrono = { version = "=0.4.45", default-features = false, features = ["clock"] }
+chrono = { version = "=0.4.46", default-features = false, features = ["clock"] }
 battery = "=0.7.8"
 fontdb = "=0.24.0"
 ttf-parser = "=0.25.1"
@@ -33,13 +33,13 @@ image = { version = "=0.25.10", default-features = false, features = ["jpeg", "p
 icu_casemap = "=2.4.0"
 icu_decimal = { version = "=2.4.0", features = ["alloc", "ryu"] }
 icu_experimental = "=0.7.0"
-icu_locale = "=2.4.0"
+icu_locale = "=2.4.1"
 icu_normalizer.workspace = true
 icu_properties = "=2.4.0"
 sys-locale = "=0.3.2"
 dirs = "=7.0.0"
 rfd = "=0.18.0"
-trash = "=5.4.0"
+trash = "=5.4.2"
 arboard = { version = "=3.7.0", default-features = false, features = ["image-data", "wayland-data-control"] }
 riina-core = { path = "../core" }
 riina-mpv = { path = "../mpv" }
@@ -47,15 +47,17 @@ riina-ui = { path = "../ui" }
 zip.workspace = true
 rquickjs = { version = "=0.15.0", default-features = false, features = ["std"] }
 encoding_rs = "=0.8.44"
-ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
+# The default rustls provider needs CMake and a C toolchain on every target.
+ureq = { version = "=3.6.1", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring"] }
 futures-util = { version = "=0.3.34", default-features = false, features = ["sink", "std"] }
-socket2 = "=0.6.5"
-tokio = { version = "=1.54.1", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+socket2 = "=0.6.7"
+tokio = { version = "=1.55.0", features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
-uuid = { version = "=1.29.3", features = ["v4"] }
-quick-xml = "=0.42.0"
-plist = { version = "=1.10.5", default-features = false, features = ["enable_unstable_features_that_may_break_with_minor_version_bumps"] }
-roxmltree = "=0.21.2"
+uuid = { version = "=1.30.0", features = ["v4"] }
+quick-xml = "=0.43.0"
+plist = { version = "=1.11.0", default-features = false, features = ["enable_unstable_features_that_may_break_with_minor_version_bumps"] }
+roxmltree = "=0.21.3"
 base64 = "=0.23.1"
 tempfile = "=3.27.0"
 
@@ -63,7 +65,7 @@ tempfile = "=3.27.0"
 winresource = "=0.1.34"
 
 [target.'cfg(unix)'.dependencies]
-libc = "=0.2.191"
+libc = "=0.2.192"
 
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 keyring = "=4.2.0"
@@ -72,21 +74,21 @@ keyring = "=4.2.0"
 icu_datetime = "=2.4.0"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-clipboard-win = "=5.4.3"
+clipboard-win = "=5.5.1"
 windows = { workspace = true, features = ["Win32_Devices_Display", "Win32_UI_HiDpi", "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_Shell_PropertiesSystem", "Win32_System_Com_StructuredStorage", "Win32_System_Console", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_Memory", "Win32_System_Ole", "Win32_System_Variant", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Authorization", "Win32_System_JobObjects", "Win32_System_Pipes"] }
 windows-core = "=0.62.2"
-muda = { version = "=0.22.0", default-features = false }
+muda = { version = "=0.22.3", default-features = false }
 wry.workspace = true
 percent-encoding = "=2.3.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-keyring-core = "=1.1.0"
-zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
+keyring-core = "=1.1.1"
+zbus-secret-service-keyring-store = { version = "=2.0.0", features = ["crypto-rust"] }
 libloading.workspace = true
 zbus = "=6.9.0"
 gtk = "=0.19.0"
 gio-unix = "=0.22.11"
-webkit2gtk = { version = "=3.0.0", features = ["v2_38"] }
+webkit2gtk = { version = "=3.1.0", features = ["v2_38"] }
 wry = { workspace = true, features = ["os-webview", "x11"] }
 percent-encoding = "=2.3.2"
 wayland-client = { version = "=0.31.15", features = ["system", "dlopen"] }

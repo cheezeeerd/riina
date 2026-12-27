@@ -504,7 +504,12 @@ fn credentials_do_not_return_when_redirect_chain_reenters_original_origin() {
             "origin",
             "referer",
         ] {
-            assert!(first_requests[0].header(name).is_some(), "initial {name}");
+            // Proxy credentials belong to a proxy, so a direct request never has them.
+            assert_eq!(
+                first_requests[0].header(name).is_some(),
+                name != "proxy-authorization",
+                "initial {name}"
+            );
             assert_eq!(
                 second_requests[0].header(name),
                 None,

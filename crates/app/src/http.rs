@@ -1,13 +1,26 @@
 //! Application identity and defaults for bounded HTTP requests.
 
-use std::time::Duration;
+use std::{
+    sync::{Arc, LazyLock},
+    time::Duration,
+};
 use ureq::{
     Agent,
     config::{Config, ConfigBuilder},
+    tls::TlsConfig,
     typestate::AgentScope,
 };
 
 pub(crate) const USER_AGENT: &str = concat!("Riina/", env!("CARGO_PKG_VERSION"));
+
+static CRYPTO: LazyLock<Arc<rustls::crypto::CryptoProvider>> = LazyLock::new(|| {
+    #[expect(
+        deprecated,
+        reason = "aws-lc-rs adds post-quantum key exchange and a C build on every target"
+    )]
+    let provider = rustls::crypto::ring::default_provider();
+    Arc::new(provider)
+});
 
 pub(crate) fn agent(timeout: Duration) -> Agent {
     agent_config(timeout, RequestPolicy::Default).new_agent()
@@ -41,7 +54,10 @@ pub(crate) fn transfer_config(stall: Duration, policy: RequestPolicy) -> Config 
 }
 
 fn with_policy(builder: ConfigBuilder<AgentScope>, policy: RequestPolicy) -> Config {
-    let builder = builder.user_agent(USER_AGENT);
+    let tls = TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(CRYPTO.clone())
+        .build();
+    let builder = builder.user_agent(USER_AGENT).tls_config(tls);
     match policy {
         RequestPolicy::Default => builder,
         RequestPolicy::HttpsWithoutRedirects => builder.https_only(true).max_redirects(0),
@@ -72,6 +88,19 @@ pub(crate) fn format_api_error(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_request_policy_carries_a_crypto_provider() {
+        for policy in [
+            RequestPolicy::Default,
+            RequestPolicy::HttpsWithoutRedirects,
+            RequestPolicy::ManualRedirects,
+        ] {
+            let config = agent_config(Duration::from_secs(1), policy);
+            let provider = config.tls_config().unversioned_rustls_crypto_provider();
+            assert!(provider.is_some());
+        }
+    }
 
     #[test]
     fn provider_messages_override_only_their_status_codes() {

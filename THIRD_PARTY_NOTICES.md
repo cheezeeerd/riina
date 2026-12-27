@@ -70,7 +70,7 @@ ratio syntax/intent logic remains independently implemented; third-party
 license files are retained in the pinned development cache.
 
 ICU4X icu_experimental 0.7.0 / icu_experimental_data 0.7.0 and icu_locale
-2.4.0 / icu_locale_data 2.4.0: Unicode-3.0, Unicode, Inc. The complete notice is
+2.4.1 / icu_locale_data 2.4.1: Unicode-3.0, Unicode, Inc. The complete notice is
 retained in third-party-licenses/Unicode-3.0.txt. Compiled display-name data uses
 CLDR 48.2.1 and ICU release-78.1rc (the pinned data crate's README). The lockfile
 records additional ICU4X formatting/provider/data crates. These are Unicode
