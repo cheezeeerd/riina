@@ -56,10 +56,11 @@ The baseline remains IINA v1.5.0.
   The compact Music Mode replay checks the artwork frame, client size and
   both clock labels. Measure the remaining layout and material differences
   and repeat for other states. [Music Mode comparison](verification.md#ref-22-music-mode-with-matching-clock-labels)
-- **Application ports.** Run the bundled Apple Silicon app on a Mac. Check
-  visible playback, background-window input, dialog ownership, fullscreen,
-  recent documents and shutdown. Extend the Linux coverage across X11,
-  Wayland and desktop services.
+- **Application ports.** On a Mac, check background-window input, keyboard
+  shortcuts, menus, dialog ownership, recent documents and audible output.
+  Keep the [bundle smoke check](port-development.md#native-macos-bundle-smoke-check)
+  in the regression sweep: it covers playback, fullscreen and shutdown.
+  Extend the Linux coverage across X11, Wayland and desktop services.
 - **Release acceptance.** Run the source gate, native engine suite and exact
   package checks before publishing. Physical HDR, pass-through audio and
   broader DPI and display combinations need equipment.

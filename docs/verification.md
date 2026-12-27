@@ -350,7 +350,7 @@ keyboard shortcuts, dialogs and other display layouts still need checks.
 At `8694d72b`, strict Apple Silicon cross-Clippy and locked linking passed for
 Riina and its launcher. The build includes the macOS speech adapter and the
 shared rate and repeat command path. Both executables are arm64 and declare
-macOS 13.0. Playback, Now Playing and speech still need a native bundle run.
+macOS 13.0. Now Playing and speech still need a native bundle run.
 
 - Apple Silicon application SHA-256 `a6c8c61196cb5bdc674582bf5bfd74041e5aeec5fb1fed80881b362966baaea5`
 - Apple Silicon launcher SHA-256 `d29037bc27e5887980b4c7508ac02442055c1f33dccb1832db148a8f3fdbf522`
@@ -361,7 +361,8 @@ require ordered file and folder opens in the existing player and a separate
 profile with the new-window preference. Python tests exercised simulated capture
 and IPC, including rejection of stale fullscreen geometry, reordered queues,
 replacement windows and moving playheads. The workflow and shell commands
-passed syntax checks. Native bundle execution remains open.
+passed syntax checks. The native run is recorded in the
+[Apple Silicon playback check](#apple-silicon-playback-and-document-opens-2026-12-26).
 
 ### Desktop Open Recent registration (2026-12-02)
 
@@ -550,7 +551,8 @@ The full Windows source gate passed with 906 app library tests, 138 widget
 tests and seven rendered comparisons. Linux all-targets Clippy and 879 app
 tests covered token delivery and rejected malformed packets. The refactored
 Apple Silicon app and launcher passed all-targets Clippy and cross-linked with
-a macOS 13 minimum. Native macOS playback and window lifecycle remain open.
+a macOS 13 minimum. Native playback is recorded in the
+[Apple Silicon playback check](#apple-silicon-playback-and-document-opens-2026-12-26).
 
 - Linux application for the Sway and Labwc replays SHA-256 `4c5ac152f5dff9dbfa667bcf590b70a7eeeb9782506b7cac8310dbeba3852b55`
 - Labwc desktop capture SHA-256 `7968e52497f0a2eece6398f005e7a3b2ae1c60f35606077ede6787e55a797e1f`
@@ -1285,7 +1287,9 @@ main client returned to 850 × 580 with the same paused media. The exact
 Wayland process exited normally.
 
 Strict Apple Silicon cross-Clippy passed for the application and test targets.
-Native macOS playback and window behavior remain open.
+Native playback is recorded in the
+[Apple Silicon playback check](#apple-silicon-playback-and-document-opens-2026-12-26).
+These controls still need a check on macOS.
 
 - Windows application SHA-256 `c3913742a36c3ac0b3781079c36d8b6dbe59dcc293f4012dfa728c9e0164150a`
 - Windows libmpv SHA-256 `a3708b0be3d3b5d8f1fb4c2e2a43346356471a78060e598dab774d00e8cc05f3`
