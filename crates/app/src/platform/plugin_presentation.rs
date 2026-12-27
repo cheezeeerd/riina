@@ -198,18 +198,7 @@ impl PluginMenuObservation {
         #[cfg(target_os = "macos")]
         {
             Self {
-                _observer: host.and_then(|host| {
-                    match super::MacPluginMenuObserver::new(app, host.clone()) {
-                        Ok(observer) => Some(observer),
-                        Err(error) => {
-                            crate::diagnostics::report(
-                                app,
-                                format!("Could not observe the Plugin menu: {error}"),
-                            );
-                            None
-                        }
-                    }
-                }),
+                _observer: host.map(|host| super::MacPluginMenuObserver::new(app, host.clone())),
             }
         }
 

@@ -602,11 +602,12 @@ fn document_paths(list: &NSAppleEventDescriptor) -> Result<Vec<String>, &'static
         .map(|index| {
             let url = list
                 .descriptorAtIndex(index)
-                // Foundation can also coerce text into a local file URL.
+                // Launch Services can send file bookmarks. Check the type first
+                // because Foundation can also coerce plain text into a file URL.
                 .filter(|item| {
                     // SAFETY: the descriptor type is a four-byte DescType.
                     let kind: u32 = unsafe { objc2::msg_send![&**item, descriptorType] };
-                    matches!(&kind.to_be_bytes(), b"furl" | b"alis" | b"fsrf")
+                    matches!(&kind.to_be_bytes(), b"furl" | b"alis" | b"fsrf" | b"bmrk")
                 })
                 .and_then(|item| item.fileURLValue())
                 .ok_or("The event contains a non-file reference")?;
@@ -618,7 +619,45 @@ fn document_paths(list: &NSAppleEventDescriptor) -> Result<Vec<String>, &'static
 #[cfg(test)]
 mod tests {
     use super::document_paths;
-    use objc2_foundation::{NSAppleEventDescriptor as Descriptor, NSString, NSURL};
+    use objc2::{ClassType, rc::Retained};
+    use objc2_foundation::{
+        NSAppleEventDescriptor as Descriptor, NSString, NSURL, NSURLBookmarkCreationOptions,
+    };
+
+    #[test]
+    fn finder_bookmarks_keep_literal_path_characters_and_reject_text() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory
+            .path()
+            .canonicalize()
+            .unwrap()
+            .join("山 # %20.avi");
+        std::fs::write(&path, b"").unwrap();
+        let path = path.to_str().unwrap();
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        let data = url
+            .bookmarkDataWithOptions_includingResourceValuesForKeys_relativeToURL_error(
+                NSURLBookmarkCreationOptions::WithoutImplicitSecurityScope,
+                None,
+                None,
+            )
+            .unwrap();
+        // SAFETY: typeBookmarkData is a four-byte DescType and data is a live NSURL bookmark.
+        let bookmark: Option<Retained<Descriptor>> = unsafe {
+            objc2::msg_send![
+                Descriptor::class(), descriptorWithDescriptorType: u32::from_be_bytes(*b"bmrk"),
+                data: &*data
+            ]
+        };
+        let list = Descriptor::listDescriptor();
+        list.insertDescriptor_atIndex(&bookmark.unwrap(), 1);
+        assert_eq!(document_paths(&list).unwrap(), [path]);
+        list.insertDescriptor_atIndex(
+            &Descriptor::descriptorWithString(&NSString::from_str(path)),
+            2,
+        );
+        assert!(document_paths(&list).is_err());
+    }
 
     #[test]
     fn finder_document_lists_keep_file_order_spaces_and_unicode() {

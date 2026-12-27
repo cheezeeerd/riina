@@ -9,7 +9,7 @@ use riina_core::{
     window_aspect::PixelSize,
     window_resize::{
         InitialGeometry, InitialPosition, ScreenPoint, ScreenRect, centered_window_placement,
-        initial_content_size, initial_placement, initial_screen_position,
+        centered_window_position, initial_content_size, initial_placement, initial_screen_position,
     },
 };
 use slint::{ComponentHandle, PhysicalPosition, PhysicalSize, winit_030::WinitWindowAccessor};
@@ -138,6 +138,10 @@ impl PendingPosition {
     fn resolve(self, frame: PixelSize, scale: f64) -> Option<ScreenPoint> {
         if let Some(anchor) = self.anchor {
             initial_screen_position(frame, scale, self.screen, anchor)
+        } else if crate::platform::capabilities().places_windows_in_work_area {
+            // The decorated frame already fits. Center its actual size, since
+            // a second fit with a margin would only shift its origin.
+            Some(centered_window_position(self.screen, frame, self.screen))
         } else {
             let margin = (24.0 * scale).round() as u32;
             centered_window_placement(frame, self.screen, margin).map(|placement| ScreenPoint {

@@ -13,6 +13,15 @@ use std::{
 
 const CONFIGURE_LIMIT: Duration = Duration::from_millis(500);
 
+pub(crate) fn matches_resize(target: PixelSize, actual: PixelSize, scale: f32) -> bool {
+    // AppKit rounds half-point content sizes to whole points on Retina.
+    // Treating the acknowledgement as a drag can swallow the only resize
+    // event Slint receives for the accepted frame.
+    let tolerance = u32::from(cfg!(target_os = "macos") && scale >= 2.0);
+    target.width.abs_diff(actual.width) <= tolerance
+        && target.height.abs_diff(actual.height) <= tolerance
+}
+
 /// Winit applies a floating Wayland size locally before the next buffer commit.
 /// A configure for the previous commit can then overwrite the newer local size.
 #[derive(Default)]
@@ -85,6 +94,19 @@ mod tests {
     const MANUAL: PixelSize = PixelSize::new(1280, 720);
     const CANVAS: PixelSize = PixelSize::new(960, 540);
     const VIDEO: PixelSize = PixelSize::new(800, 450);
+
+    #[test]
+    fn only_appkit_rounding_at_high_scale_accepts_a_one_pixel_difference() {
+        let target = PixelSize::new(570, 321);
+        let rounded = PixelSize::new(570, 322);
+        assert!(matches_resize(target, target, 1.0));
+        assert!(!matches_resize(target, rounded, 1.0));
+        assert_eq!(
+            matches_resize(target, rounded, 2.0),
+            cfg!(target_os = "macos")
+        );
+        assert!(!matches_resize(target, PixelSize::new(572, 322), 2.0));
+    }
 
     #[test]
     fn superseded_configure_replays_the_latest_size_once() {

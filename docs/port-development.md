@@ -2,8 +2,9 @@
 
 Windows 11 x64 is the supported application target. Linux has a full x64 app
 build and isolated X11 and Wayland desktop evidence. The Apple Silicon app and
-launcher cross-link with a macOS 13 minimum. Native macOS bundle and playback
-checks remain open. [Current platform evidence](status.md#platforms)
+launcher cross-link with a macOS 13 minimum. A native development bundle
+passed the playback and document checks on macOS 26.3.1.
+[Current platform evidence](status.md#platforms)
 
 Use the repository's pinned Rust toolchain and lockfile:
 
@@ -462,8 +463,10 @@ decoder tests and a temporary profile. The check observes the playback clock,
 captures two paused positions of the moving-square fixture, verifies the marker
 moved in the player's actual window, and checks a fullscreen round trip and
 normal AppKit shutdown. It requests fullscreen through the playback engine and
-checks the captured native window against the display bounds and the prior
-windowed bounds. The paused playhead must stay in place. The artifact contains
+checks the captured native window against the full display or its
+[safe area](https://developer.apple.com/documentation/appkit/nsscreen/safeareainsets)
+in fullscreen, then the prior windowed bounds on exit. The paused playhead
+must stay in place. The artifact contains
 window captures, engine and fixture identities, and the scoped observations.
 Verify native fullscreen shortcuts, dialogs, matched IINA pixels, HDR and
 audible output separately on a suitable desktop.

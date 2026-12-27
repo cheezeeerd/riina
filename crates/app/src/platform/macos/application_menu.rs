@@ -131,8 +131,8 @@ fn normalize_application_menu(main_thread: MainThreadMarker, labels: &MenuLabels
         return;
     };
 
-    // These two menu layouts are constructed by the pinned Slint 1.18.1
-    // backend and this app's Slint MenuBar. Bail out if either layout changes.
+    // The pinned Slint backend and this app's MenuBar construct these two
+    // layouts. Bail out if either layout changes.
     if system_app_menu.numberOfItems() != 9 || riina_menu.numberOfItems() != 9 {
         return;
     }
@@ -181,6 +181,9 @@ fn normalize_application_menu(main_thread: MainThreadMarker, labels: &MenuLabels
     ] {
         item.setTitle(&NSString::from_str(caption));
     }
+    // AppKit raises an exception if an item still belongs to another menu.
+    // The retained items keep their Slint actions while we transfer ownership.
+    riina_menu.removeAllItems();
     system_app_menu.removeAllItems();
     for item in merged {
         system_app_menu.addItem(&item);

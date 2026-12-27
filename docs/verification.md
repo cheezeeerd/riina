@@ -322,6 +322,29 @@ positioned window from fullscreen and ended with clean application shutdown.
 - Linux application SHA-256 `6335a9f85d47d71f3c8bd7e6c2b8eec2a98d74aa1e5b505afbfc2f0945a88afd`
 - Linux libmpv SHA-256 `84813585bde6083eed5b6ffd03934cf3537eca4852cabd4f37436a885a93b1cb`
 
+### Apple Silicon playback and document opens (2026-12-26)
+
+At `30fe6306`, the [bundle smoke check](port-development.md#native-macos-bundle-smoke-check)
+passed on macOS 26.3.1 (a), arm64, with Rust 1.99.0 and Homebrew libmpv
+0.42.0. Both the default run and `--check-work-area` showed the moving
+square at two positions. The paused playhead stayed fixed through native
+fullscreen and restoration. With a side Dock, the settled frame was
+1661 by 968 points, centered in a 1661 by 1084 work area. Fullscreen used
+the display width below the camera housing.
+
+Launch Services delivered two files with literal `#` and `%` in order.
+Opening a folder in the same player queued Clip 2 before Clip 10 and
+excluded the text file. With separate windows enabled, the new player
+held its first frame while the original stayed paused. Both profiles
+exited normally through AppKit.
+
+The 107 native tests passed from `crates/mpv` with null audio and FFmpeg
+9.1 from `ffmpeg-full` for the screenshot encoders. Audible output, HDR,
+keyboard shortcuts, dialogs and other display layouts still need checks.
+
+- Development player SHA-256 `de71d95fb19edbb314bd9715056ec8019ddd9fef7d586fac3f5f9b617d22b5c0`
+- Test libmpv SHA-256 `29d472d1e40880b96ba2d74c507a4d4a36cf109ec482b20c9c3e6669d7d18a91`
+
 ### macOS development bundle smoke workflow (2026-12-02)
 
 At `8694d72b`, strict Apple Silicon cross-Clippy and locked linking passed for

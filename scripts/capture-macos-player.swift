@@ -77,7 +77,7 @@ var record: [String: Any] = [
 ]
 if let pid = riinaPID {
     record["riina_pid"] = pid
-    let displays = NSScreen.screens.compactMap { screen -> (bounds: CGRect, workArea: CGRect)? in
+    let displays = NSScreen.screens.compactMap { screen -> (bounds: CGRect, workArea: CGRect, safeArea: CGRect)? in
         guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
             return nil
         }
@@ -87,13 +87,19 @@ if let pid = riinaPID {
         let workArea = CGRect(x: bounds.minX + visible.minX - screen.frame.minX,
                               y: bounds.minY + screen.frame.maxY - visible.maxY,
                               width: visible.width, height: visible.height)
-        return (bounds, workArea)
+        // Native fullscreen can exclude the camera housing, even with the Dock hidden.
+        let safe = screen.safeAreaInsets
+        let safeArea = CGRect(x: bounds.minX + safe.left, y: bounds.minY + safe.top,
+                              width: bounds.width - safe.left - safe.right,
+                              height: bounds.height - safe.top - safe.bottom)
+        return (bounds, workArea, safeArea)
     }
     func rectData(_ rect: CGRect) -> [String: Double] {
         ["X": Double(rect.minX), "Y": Double(rect.minY),
          "Width": Double(rect.width), "Height": Double(rect.height)]
     }
     record["display_bounds"] = displays.map { rectData($0.bounds) }
+    record["display_safe_areas"] = displays.map { rectData($0.safeArea) }
     record["display_work_areas"] = displays.map { rectData($0.workArea) }
 } else {
     record["reference_version"] = "1.5.0"

@@ -56,11 +56,16 @@ def same_bounds(left, right):
     return all(abs(left[axis] - right[axis]) <= 2.0 for axis in ("X", "Y", "Width", "Height"))
 
 
-def fills_work_area(bounds, work_areas):
+def fills_display(bounds, metadata):
+    frames = metadata["display_bounds"] + metadata.get("display_safe_areas", [])
+    return any(same_bounds(bounds, frame) for frame in frames)
+
+
+def fills_work_area(bounds, metadata):
     width, height = bounds["Width"], bounds["Height"]
     if width <= 0 or height <= 0:
         return False
-    for area in work_areas:
+    for area in metadata["display_work_areas"]:
         horizontal_gap = area["Width"] - width
         vertical_gap = area["Height"] - height
         if min(horizontal_gap, vertical_gap) < -2.0 or min(horizontal_gap, vertical_gap) > 2.0:
@@ -85,7 +90,7 @@ def capture_window(capture, output, fixture, player):
 
 def displayed_frame(
     ipc, player, fixture, capture, output, minimum_x=0.0, *,
-    bounds_match=None, use_work_area=False,
+    bounds_match=None,
 ):
     command = ipc.command
     frame = 0
@@ -101,10 +106,8 @@ def displayed_frame(
         marker = metadata.get("video_marker")
         captured_window = metadata["selected_window"]
         bounds = captured_window["kCGWindowBounds"]
-        if bounds_match is not None:
-            region_key = "display_work_areas" if use_work_area else "display_bounds"
-            if not bounds_match(bounds, metadata[region_key]):
-                return None
+        if bounds_match is not None and not bounds_match(bounds, metadata):
+            return None
         if marker is not None and marker["x_fraction"] >= minimum_x:
             if (
                 position != command("get_property", "time-pos")
@@ -121,10 +124,7 @@ def displayed_frame(
 def verify_fullscreen(ipc, player, fixture, capture, evidence, observation):
     windowed = observation["advanced"]
 
-    def fills_display(bounds, displays):
-        return any(same_bounds(bounds, display) for display in displays)
-
-    def restores_window(bounds, _displays):
+    def restores_window(bounds, _metadata):
         return same_bounds(bounds, windowed["window_bounds"])
 
     for label, enabled, matches in (
@@ -135,7 +135,7 @@ def verify_fullscreen(ipc, player, fixture, capture, evidence, observation):
         observation[label] = frame
         if frame["position_seconds"] != windowed["position_seconds"]:
             raise RuntimeError(f"The paused playhead changed during the {label} transition")
-        if label == "fullscreen" and restores_window(frame["window_bounds"], []):
+        if label == "fullscreen" and same_bounds(frame["window_bounds"], windowed["window_bounds"]):
             raise RuntimeError("The fullscreen capture already matches the windowed bounds")
 
 
@@ -254,7 +254,6 @@ def verify_playback(
                     initial = displayed_frame(
                         ipc, player, fixture, capture, evidence / "initial",
                         bounds_match=fills_work_area if check_work_area else None,
-                        use_work_area=check_work_area,
                     )
                     observation["initial"] = initial
                     if check_work_area:
