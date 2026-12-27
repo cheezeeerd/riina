@@ -83,7 +83,7 @@ percent-encoding = "=2.3.2"
 keyring-core = "=1.1.0"
 zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
 libloading.workspace = true
-zbus = "=6.5.0"
+zbus = "=6.9.0"
 gtk = "=0.19.0"
 gio-unix = "=0.22.11"
 webkit2gtk = { version = "=3.0.0", features = ["v2_38"] }
