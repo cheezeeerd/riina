@@ -19,7 +19,7 @@ slint.workspace = true
 i-slint-core = { version = "=1.19.1", default-features = false }
 glow.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 semver = "=1.0.28"
 unicode-segmentation = "=1.14.0"
 sha2 = "=0.11.3"

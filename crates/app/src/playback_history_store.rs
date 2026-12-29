@@ -4,6 +4,7 @@ use md5::{Digest, Md5};
 use riina_core::media_reference::{absolute_playback_reference, mpv_url_scheme};
 use riina_core::playback_history::{Entry, WatchLaterKey};
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 use std::borrow::Cow;
 use std::io::{BufRead, BufReader, ErrorKind, Read};
 use std::path::{Path, PathBuf};
@@ -164,32 +165,12 @@ pub(crate) fn load(path: &Path) -> Result<Vec<Entry>, HistoryStoreError> {
 /// Moves a damaged history aside, so that recording can start again. Returns its new name
 /// and the entries that are still usable. A history from a newer version is not damaged.
 pub(crate) fn set_aside(path: &Path, error: &HistoryStoreError) -> Option<(PathBuf, Vec<Entry>)> {
-    #[derive(Deserialize)]
-    struct Version {
-        schema_version: u32,
+    match error {
+        HistoryStoreError::UnsupportedVersion(_) => return None,
+        HistoryStoreError::Io(error) if error.kind() != ErrorKind::InvalidData => return None,
+        _ => {}
     }
-
-    let entries = match error {
-        HistoryStoreError::Json(_) => {
-            // Fields that this version does not know also fail to parse.
-            let text = std::fs::read_to_string(path).ok()?;
-            if serde_json::from_str::<Version>(&text)
-                .is_ok_and(|version| version.schema_version > SCHEMA_VERSION)
-            {
-                return None;
-            }
-            Vec::new()
-        }
-        HistoryStoreError::InvalidEntries => {
-            let text = std::fs::read_to_string(path).ok()?;
-            let archive: Archive = serde_json::from_str(&text).ok()?;
-            let mut entries = archive.entries.into_owned();
-            entries.retain(Entry::is_valid);
-            entries
-        }
-        HistoryStoreError::Io(error) if error.kind() == ErrorKind::InvalidData => Vec::new(),
-        HistoryStoreError::Io(_) | HistoryStoreError::UnsupportedVersion(_) => return None,
-    };
+    let entries = recover_entries(&std::fs::read(path).ok()?)?;
     let time = chrono::Utc::now().format("%Y%m%dT%H%M%S%3fZ");
     let kept = path.with_file_name(format!("playback-history.invalid-{time}.json"));
     match std::fs::rename(path, &kept) {
@@ -206,6 +187,38 @@ pub(crate) fn set_aside(path: &Path, error: &HistoryStoreError) -> Option<(PathB
             None
         }
     }
+}
+
+fn recover_entries(bytes: &[u8]) -> Option<Vec<Entry>> {
+    #[derive(Deserialize)]
+    struct Version {
+        schema_version: u32,
+    }
+    #[derive(Deserialize)]
+    struct Entries<'a> {
+        #[serde(borrow)]
+        entries: Vec<&'a RawValue>,
+    }
+
+    // A newer version may have changed the shape of the entries themselves.
+    let Ok(version) = serde_json::from_slice::<Version>(bytes) else {
+        return Some(Vec::new());
+    };
+    if version.schema_version != SCHEMA_VERSION {
+        return None;
+    }
+    // As with preferences, keep a bad number or field local to its own record.
+    let Ok(archive) = serde_json::from_slice::<Entries>(bytes) else {
+        return Some(Vec::new());
+    };
+    Some(
+        archive
+            .entries
+            .into_iter()
+            .filter_map(|raw| serde_json::from_str::<Entry>(raw.get()).ok())
+            .filter(Entry::is_valid)
+            .collect(),
+    )
 }
 
 pub(super) fn clear(path: &Path) -> Result<usize, HistoryStoreError> {
@@ -317,11 +330,42 @@ mod tests {
         for newer in [
             r#"{"schema_version":2,"entries":[]}"#,
             r#"{"schema_version":2,"entries":[],"groups":[]}"#,
+            r#"{"schema_version":2,"entries":{"groups":[]}}"#,
         ] {
             std::fs::write(&path, newer).unwrap();
             assert!(set_aside(&path, &load(&path).unwrap_err()).is_none());
             assert_eq!(std::fs::read_to_string(&path).unwrap(), newer);
         }
+    }
+
+    #[test]
+    fn recovery_leaves_a_newer_archive_written_since_the_failed_read_in_place() {
+        let directory = TempDir::new("riina-newer-history").unwrap();
+        let path = directory.path().join("playback-history.json");
+        std::fs::write(&path, [0xff]).unwrap();
+        let error = load(&path).unwrap_err();
+        let newer = r#"{"schema_version":2,"entries":[]}"#;
+        std::fs::write(&path, newer).unwrap();
+        assert!(set_aside(&path, &error).is_none());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), newer);
+    }
+
+    #[test]
+    fn a_malformed_entry_does_not_hide_the_rest_of_the_history() {
+        let directory = TempDir::new("riina-mixed-history").unwrap();
+        let path = directory.path().join("playback-history.json");
+        let text = r#"{"schema_version":1,"entries":[
+            {"path":"first.mkv","date_ms":5,"duration":0.0},
+            {"path":"bad.mkv","date_ms":4,"duration":1e500},
+            {"path":"bad.mkv","date_ms":3,"duration":0,"watch_later_key":"broken"},
+            {"path":"","date_ms":2,"duration":0.0},
+            {"path":"last.mkv","date_ms":1,"duration":0.0}
+        ]}"#;
+        std::fs::write(&path, text).unwrap();
+        let (kept, entries) = set_aside(&path, &load(&path).unwrap_err()).unwrap();
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), text);
+        assert_eq!(entries, [entry("first.mkv", 5), entry("last.mkv", 1)]);
+        assert_eq!(load(&path).unwrap(), entries);
     }
 
     #[test]
