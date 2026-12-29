@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 semver = "=1.0.28"
 unicode-segmentation = "=1.14.0"
+memchr = "=2.8.4"
 sha2 = "=0.11.3"
 md-5 = "=0.11.0"
 url.workspace = true

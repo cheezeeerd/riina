@@ -5272,6 +5272,7 @@ dependencies = [
  "libc",
  "libloading 0.9.1",
  "md-5",
+ "memchr",
  "muda 0.22.3",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",

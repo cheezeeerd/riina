@@ -323,3 +323,17 @@ fn intelligent_prefix_lookup_skips_other_titles_without_missing_later_suffixes()
         [english, exact, french, spanish]
     );
 }
+
+#[test]
+fn filename_mode_finds_a_long_unicode_title_inside_the_subtitle_name() {
+    let tree = TestTree::new();
+    let title = "Café Stories from the Northern Coast - 第三集";
+    let media = tree.file(&format!("{title}.mkv"));
+    let middle = tree.file(&format!("subs/Alt {title}.fr.srt"));
+    let same = tree.file(&format!("subs/{title}.srt"));
+    tree.file("subs/Café Stories from the Northern Coast - 第四集.srt");
+    tree.file("subs/Café Stories.srt");
+
+    let settings = preferences(AutoLoadMode::Filename, "subs");
+    assert_eq!(find_matching_files(&media, &settings), [middle, same]);
+}

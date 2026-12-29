@@ -52,16 +52,30 @@ impl<'a> FolderMatcher<'a> {
         }
         let mut found = match self.mode {
             AutoLoadMode::Disabled => return Vec::new(),
-            AutoLoadMode::Filename => self
-                .candidates
-                .iter()
-                .filter(|(_, stem)| stem.contains(media_stem))
-                .map(|(path, _)| path.clone())
-                .collect(),
+            AutoLoadMode::Filename => self.filename_matches(media_stem),
             AutoLoadMode::Intelligent => self.intelligent_matches(media_stem),
         };
         prioritize(&mut found, &self.priority);
         found
+    }
+
+    fn filename_matches(&self, media_stem: &str) -> Vec<PathBuf> {
+        // For long names, prepare the pattern once for the whole folder. The
+        // short-string search and equal-length comparisons are already cheap.
+        let finder = OnceCell::new();
+        self.candidates
+            .iter()
+            .filter(|(_, stem)| {
+                if media_stem.len() <= 32 || stem.len() <= media_stem.len() {
+                    return stem.contains(media_stem);
+                }
+                finder
+                    .get_or_init(|| memchr::memmem::Finder::new(media_stem))
+                    .find(stem.as_bytes())
+                    .is_some()
+            })
+            .map(|(path, _)| path.clone())
+            .collect()
     }
 
     fn intelligent_matches(&self, media_stem: &str) -> Vec<PathBuf> {
