@@ -287,3 +287,20 @@ fn discovery_runs_once_for_each_active_file_and_retries_after_preference_changes
     state.generation = 6;
     assert_eq!(controller.observe(&state, &preferences), None);
 }
+
+#[test]
+fn episode_matching_keeps_all_spellings_of_one_number_separate_from_ten() {
+    let tree = TestTree::new();
+    let first = tree.file("River S02E01.mkv");
+    let tenth = tree.file("River S02E10.mkv");
+    tree.file("River S02E11.mkv");
+    let english = tree.file("subs/River S2 E1.en.srt");
+    let french = tree.file("subs/River S02 E001.fr.srt");
+    let later = tree.file("subs/River S2 E10.en.srt");
+    let mut settings = preferences(AutoLoadMode::Intelligent, "subs");
+    settings.priority_keywords = "fr".into();
+
+    let all = find_matches(&first, &settings, true, || true);
+    assert_eq!(all[&first], [french, english]);
+    assert_eq!(all[&tenth], [later]);
+}

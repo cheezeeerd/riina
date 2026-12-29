@@ -111,7 +111,7 @@ fn matches_stem(media: &str, subtitle: &str, mode: AutoLoadMode) -> bool {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum SeriesToken {
     Number(u64),
     Text(String),
@@ -155,13 +155,13 @@ impl<'a> EpisodeMatches<'a> {
                 identities.insert(stems[member].as_str(), identity);
             }
         }
-        let subtitles = if identities.is_empty() {
+        let mut subtitles: Vec<_> = if identities.is_empty() {
             Vec::new()
         } else {
             subtitles
                 .iter()
                 .map(|(path, stem)| {
-                    let tokens = filename_tokens(stem)
+                    let tokens: Vec<_> = filename_tokens(stem)
                         .into_iter()
                         .map(SeriesToken::from)
                         .collect();
@@ -169,6 +169,9 @@ impl<'a> EpisodeMatches<'a> {
                 })
                 .collect()
         };
+        // Token prefixes are contiguous in lexical order. Look up each episode
+        // without comparing it to every subtitle in the folder.
+        subtitles.sort_unstable_by(|left, right| left.1.cmp(&right.1));
         Self {
             identities,
             subtitles,
@@ -176,12 +179,18 @@ impl<'a> EpisodeMatches<'a> {
     }
 
     fn for_media(&self, media_stem: &str) -> impl Iterator<Item = PathBuf> {
-        let identity = self.identities.get(media_stem);
-        self.subtitles.iter().filter_map(move |(path, tokens)| {
-            identity
-                .filter(|identity| tokens.starts_with(identity))
-                .map(|_| (*path).clone())
-        })
+        self.identities
+            .get(media_stem)
+            .into_iter()
+            .flat_map(|identity| {
+                let start = self
+                    .subtitles
+                    .partition_point(|(_, tokens)| tokens < identity);
+                self.subtitles[start..]
+                    .iter()
+                    .take_while(move |(_, tokens)| tokens.starts_with(identity))
+                    .map(|(path, _)| (*path).clone())
+            })
     }
 }
 
