@@ -6,11 +6,14 @@ use std::{
     collections::HashSet,
     ffi::OsStr,
     path::{Path, PathBuf},
+    sync::{Arc, Weak},
 };
+
+type ObservedMedia = (u64, String, Options);
 
 #[derive(Default)]
 pub(crate) struct FolderDiscovery {
-    last_media: Option<(u64, String, Options)>,
+    last_media: Option<Arc<ObservedMedia>>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -31,7 +34,16 @@ pub(crate) struct Request {
     pub(crate) generation: u64,
     media_path: PathBuf,
     current_path: String,
+    active: Weak<ObservedMedia>,
     pub(crate) options: Options,
+}
+
+impl Request {
+    fn cancelled(&self) -> bool {
+        // Only the player owns a strong reference. Dropping or replacing it
+        // retires this scan even if the same settings are enabled again.
+        self.active.strong_count() == 0
+    }
 }
 
 pub(crate) struct Prepared {
@@ -46,34 +58,42 @@ impl FolderDiscovery {
             self.last_media = None;
             return None;
         }
+        let current = state.playlist.current();
+        if let Some((generation, path, previous)) = self.last_media.as_deref()
+            && *generation == state.generation
+            && *previous == options
+            && current.is_none_or(|entry| &entry.filename == path)
+        {
+            return None;
+        }
+
+        // Retire the old scan even while the next file is loading.
+        self.last_media = None;
         if !matches!(
             state.phase,
             Phase::Playing | Phase::Paused | Phase::Buffering
         ) {
             return None;
         }
-        let current_path = state
-            .playlist
-            .current()
-            .map(|entry| entry.filename.clone())?;
+        let current_path = current?.filename.clone();
         let media_path = crate::file_actions::local_media_path(&current_path)?;
         let media_path = std::path::absolute(media_path).ok()?;
-        let identity = (state.generation, current_path.clone(), options);
-        if self.last_media.as_ref() == Some(&identity) {
-            return None;
-        }
+        let identity = Arc::new((state.generation, current_path.clone(), options));
+        let active = Arc::downgrade(&identity);
         self.last_media = Some(identity);
         Some(Request {
             generation: state.generation,
             media_path,
             current_path,
+            active,
             options,
         })
     }
 }
 
 pub(crate) fn request_is_current(request: &Request, state: &Playback) -> bool {
-    !state.explicit_playlist
+    !request.cancelled()
+        && !state.explicit_playlist
         && (!request.options.append || state.folder_discovery_allowed)
         && state.generation == request.generation
         && state
@@ -87,22 +107,27 @@ pub(crate) fn prepare(request: &Request, state: &Playback) -> Option<Prepared> {
         return None;
     }
     let folder = request.media_path.parent()?;
-    let files = read_media_files(folder)?;
-    Some(Prepared {
-        insert: request
-            .options
-            .append
-            .then(|| insertion(request, state, &files))
-            .flatten(),
-        series: request.options.series.then(|| Series::from_files(&files)),
-    })
+    let files = read_media_files(folder, request)?;
+    let insert = request
+        .options
+        .append
+        .then(|| insertion(request, state, &files))
+        .flatten();
+    if request.cancelled() {
+        return None;
+    }
+    let series = request.options.series.then(|| Series::from_files(&files));
+    Some(Prepared { insert, series })
 }
 
-fn read_media_files(folder: &Path) -> Option<Vec<String>> {
+fn read_media_files(folder: &Path, request: &Request) -> Option<Vec<String>> {
     let mut videos = Vec::new();
     let mut audio = Vec::new();
     let mut seen = HashSet::new();
     for entry in std::fs::read_dir(folder).ok()?.flatten() {
+        if request.cancelled() {
+            return None;
+        }
         if entry.file_name().to_string_lossy().starts_with('.') {
             continue;
         }
@@ -137,23 +162,33 @@ fn read_media_files(folder: &Path) -> Option<Vec<String>> {
             audio.push(path);
         }
     }
-    sort_media(&mut videos);
-    sort_media(&mut audio);
+    for group in [&mut videos, &mut audio] {
+        if request.cancelled() {
+            return None;
+        }
+        sort_media(group);
+    }
     Some(videos.into_iter().chain(audio).collect())
 }
 
 fn insertion(request: &Request, state: &Playback, files: &[String]) -> Option<Command> {
     let current_path = local_identity(&request.media_path);
-    let mut existing = state
-        .playlist
-        .iter()
-        .filter_map(|entry| crate::file_actions::local_media_path(&entry.filename))
-        .map(|path| local_identity(&path))
-        .collect::<HashSet<_>>();
+    let mut existing = HashSet::new();
+    for entry in state.playlist.iter() {
+        if request.cancelled() {
+            return None;
+        }
+        if let Some(path) = crate::file_actions::local_media_path(&entry.filename) {
+            existing.insert(local_identity(&path));
+        }
+    }
     let mut current_seen = false;
     let mut before = Vec::new();
     let mut after = Vec::new();
     for path in files {
+        if request.cancelled() {
+            return None;
+        }
         let identity = local_identity(Path::new(path));
         if identity == current_path {
             current_seen = true;

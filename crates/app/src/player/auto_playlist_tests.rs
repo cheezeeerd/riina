@@ -65,7 +65,8 @@ fn discovery_orders_each_media_group_and_excludes_hidden_nested_and_existing_fil
         playing: false,
     });
     state.playlist = rows.into();
-    let request = FolderDiscovery::default().observe(&state, APPEND).unwrap();
+    let mut discovery = FolderDiscovery::default();
+    let request = discovery.observe(&state, APPEND).unwrap();
     let Some(Command::InsertPlaylistFilesAroundCurrent { before, after }) =
         prepare(&request, &state).and_then(|prepared| prepared.insert)
     else {
@@ -98,7 +99,8 @@ fn linked_media_keeps_its_place_in_automatic_sibling_discovery() {
     symlink(targets.0.path(), folder.0.path().join("nested.mp4")).unwrap();
 
     let state = state(&current);
-    let request = FolderDiscovery::default().observe(&state, APPEND).unwrap();
+    let mut discovery = FolderDiscovery::default();
+    let request = discovery.observe(&state, APPEND).unwrap();
     assert_eq!(
         prepare(&request, &state).unwrap().insert,
         Some(Command::InsertPlaylistFilesAroundCurrent {
@@ -130,7 +132,8 @@ fn worker_results_cannot_attach_to_a_new_media_or_generation() {
     let folder = Folder::new();
     let mut state = state(&folder.file("clip.mp4"));
     folder.file("next.mp4");
-    let request = FolderDiscovery::default().observe(&state, APPEND).unwrap();
+    let mut discovery = FolderDiscovery::default();
+    let request = discovery.observe(&state, APPEND).unwrap();
     state.explicit_playlist = true;
     assert!(prepare(&request, &state).is_none());
     assert!(FolderDiscovery::default().observe(&state, APPEND).is_none());
@@ -215,4 +218,58 @@ fn series_are_available_without_automatically_adding_every_file() {
     assert!(discovery.observe(&state, options).is_none());
     let changed = discovery.observe(&state, APPEND).unwrap();
     assert!(prepare(&changed, &state).unwrap().series.is_none());
+}
+
+#[test]
+fn re_enabling_discovery_does_not_revive_an_old_folder_scan() {
+    let folder = Folder::new();
+    let state = state(&folder.file("clip.mp4"));
+    let old_file = folder.file("old.mp4");
+    let mut discovery = FolderDiscovery::default();
+    let old = discovery.observe(&state, APPEND).unwrap();
+    assert!(prepare(&old, &state).unwrap().insert.is_some());
+
+    assert!(discovery.observe(&state, Options::default()).is_none());
+    let new_file = folder.0.path().join("new.mp4");
+    std::fs::rename(old_file, &new_file).unwrap();
+    let fresh = discovery.observe(&state, APPEND).unwrap();
+
+    // Both requests have the same media, generation and final preferences.
+    assert!(!request_is_current(&old, &state));
+    assert!(prepare(&old, &state).is_none());
+    assert_eq!(
+        prepare(&fresh, &state).unwrap().insert,
+        Some(Command::InsertPlaylistFilesAroundCurrent {
+            before: vec![],
+            after: vec![new_file.to_str().unwrap().into()],
+        })
+    );
+}
+
+#[test]
+fn dropping_the_player_retires_its_last_scan() {
+    let folder = Folder::new();
+    let state = state(&folder.file("clip.mp4"));
+    folder.file("next.mp4");
+    let mut discovery = FolderDiscovery::default();
+    let request = discovery.observe(&state, APPEND).unwrap();
+    drop(discovery);
+    assert!(prepare(&request, &state).is_none());
+}
+
+#[test]
+fn loading_a_new_generation_cancels_work_on_the_old_snapshot() {
+    let folder = Folder::new();
+    let snapshot = state(&folder.file("clip.mp4"));
+    let mut discovery = FolderDiscovery::default();
+    let old = discovery.observe(&snapshot, APPEND).unwrap();
+
+    let mut next = snapshot.clone();
+    next.generation += 1;
+    next.phase = Phase::Loading;
+    assert!(discovery.observe(&next, APPEND).is_none());
+    assert!(prepare(&old, &snapshot).is_none());
+
+    next.phase = Phase::Playing;
+    assert!(discovery.observe(&next, APPEND).is_some());
 }
