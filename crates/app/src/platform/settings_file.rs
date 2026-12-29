@@ -18,8 +18,23 @@ pub(crate) fn save_bytes_and_notify(
     contents: &[u8],
     replaced: impl FnOnce(),
 ) -> std::io::Result<()> {
+    save_bytes_if(path, contents, || Some(()), replaced)
+}
+
+/// Stage and sync without the caller's lock. Acquire permission only for the
+/// replacement, or discard the temporary file if the write is no longer current.
+pub(crate) fn save_bytes_if<G>(
+    path: &Path,
+    contents: &[u8],
+    guard: impl FnOnce() -> Option<G>,
+    replaced: impl FnOnce(),
+) -> std::io::Result<()> {
     let pending = stage(path, contents, false)?;
+    let Some(guard) = guard() else {
+        return Ok(());
+    };
     replace(&pending.0, path)?;
+    drop(guard);
     // The replacement is visible even if the directory fails to sync.
     replaced();
     sync_parent(path)

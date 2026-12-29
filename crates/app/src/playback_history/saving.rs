@@ -1,8 +1,11 @@
 //! Write changed history on a background thread, so a slow disk cannot delay playback.
 use super::{PlaybackHistoryState, SHARED_PLAYBACK_HISTORIES};
 use crate::{background, playback_history_store};
-use riina_core::sync::lock;
-use std::sync::{Arc, Mutex};
+use riina_core::{playback_history::Entry, sync::lock};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
 type Archive = Arc<Mutex<PlaybackHistoryState>>;
 
@@ -10,6 +13,9 @@ type Archive = Arc<Mutex<PlaybackHistoryState>>;
 pub(super) struct Progress {
     unsaved: bool,
     writing: bool,
+    // Only the final replacement competes with a direct edit. The background
+    // writer must not hold the history lock across file system calls.
+    superseded: Arc<Mutex<bool>>,
     writer: Option<background::TaskHandle<()>>,
 }
 
@@ -18,10 +24,16 @@ impl Progress {
         self.unsaved = true;
     }
 
-    /// An edit saved the whole archive itself. A writer that holds an older
-    /// copy may still replace that file, so it must write once more.
-    pub(super) fn written_directly(&mut self) {
-        self.unsaved = self.writing;
+    /// Once Clear or Remove succeeds, no older snapshot may replace it.
+    pub(super) fn write_directly<T, E>(
+        &mut self,
+        save: impl FnOnce() -> Result<T, E>,
+    ) -> Result<T, E> {
+        let mut superseded = lock(&self.superseded);
+        let result = save()?;
+        *superseded = true;
+        self.unsaved = false;
+        Ok(result)
     }
 }
 
@@ -55,19 +67,41 @@ pub(crate) fn save_in_background(archive: &Archive) {
 }
 
 fn write_changes(archive: &Archive) {
-    loop {
-        let (path, entries) = {
-            let mut state = lock(archive);
-            let unsaved = std::mem::take(&mut state.saving.unsaved);
-            let Some(path) = state.persistence_path.clone().filter(|_| unsaved) else {
-                state.saving.writing = false;
-                return;
-            };
-            (path, state.entries.clone())
-        };
-        if let Err(error) = playback_history_store::save(&path, &entries) {
+    while let Some(snapshot) = Snapshot::take(archive) {
+        if let Err(error) = snapshot.save() {
             lock(archive).persistence_error = Some(error.into());
         }
+    }
+}
+
+struct Snapshot {
+    path: PathBuf,
+    entries: Vec<Entry>,
+    superseded: Arc<Mutex<bool>>,
+}
+
+impl Snapshot {
+    fn take(archive: &Archive) -> Option<Self> {
+        let mut state = lock(archive);
+        let unsaved = std::mem::take(&mut state.saving.unsaved);
+        let Some(path) = state.persistence_path.clone().filter(|_| unsaved) else {
+            state.saving.writing = false;
+            return None;
+        };
+        // There is only one background writer per archive.
+        *lock(&state.saving.superseded) = false;
+        Some(Self {
+            path,
+            entries: state.entries.clone(),
+            superseded: state.saving.superseded.clone(),
+        })
+    }
+
+    fn save(self) -> Result<(), playback_history_store::HistoryStoreError> {
+        playback_history_store::save_if(&self.path, &self.entries, || {
+            let stale = lock(&self.superseded);
+            (!*stale).then_some(stale)
+        })
     }
 }
 
@@ -98,7 +132,6 @@ fn finish(archive: &Archive) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use riina_core::playback_history::Entry;
     use riina_test_support::TempDir;
 
     fn archive(directory: &TempDir) -> (Archive, std::path::PathBuf) {
@@ -142,19 +175,38 @@ mod tests {
         let directory = TempDir::new("riina-history-cleared").unwrap();
         let (archive, path) = archive(&directory);
         record(&archive, "private.mkv".into());
-        // Hold the state as a writer that has already copied the old entries.
-        let old = {
-            let mut state = lock(&archive);
-            state.saving.unsaved = false;
-            state.saving.writing = true;
-            state.entries.clone()
-        };
+        lock(&archive).saving.writing = true;
+        let old = Snapshot::take(&archive).unwrap();
         lock(&archive)
             .clear(&directory.path().join("preferences.json"))
             .unwrap();
-        playback_history_store::save(&path, &old).unwrap();
+        old.save().unwrap();
+        // The clear must hold even if the process stops before a second write.
+        assert!(playback_history_store::load(&path).unwrap().is_empty());
         write_changes(&archive);
         assert!(playback_history_store::load(&path).unwrap().is_empty());
         assert!(!lock(&archive).saving.writing);
+    }
+
+    #[test]
+    fn a_late_write_cannot_restore_removed_rows_or_drop_later_visits() {
+        let directory = TempDir::new("riina-history-removed").unwrap();
+        let (archive, path) = archive(&directory);
+        record(&archive, "keep.mkv".into());
+        record(&archive, "remove.mkv".into());
+        lock(&archive).saving.writing = true;
+        let old = Snapshot::take(&archive).unwrap();
+        lock(&archive).remove_paths(["remove.mkv"]).unwrap();
+        record(&archive, "later.mkv".into());
+        old.save().unwrap();
+        let disk = playback_history_store::load(&path).unwrap();
+        assert_eq!(disk.len(), 1);
+        assert_eq!(disk[0].path, "keep.mkv");
+        write_changes(&archive);
+        assert_eq!(
+            playback_history_store::load(&path).unwrap(),
+            lock(&archive).entries()
+        );
+        assert_eq!(lock(&archive).entries()[0].path, "later.mkv");
     }
 }

@@ -104,9 +104,11 @@ impl PlaybackHistoryState {
     ) -> Result<usize, playback_history_store::HistoryStoreError> {
         let path = playback_history_store::path_for_preferences(preferences_path);
         // The newest entries can still be waiting for their background save.
-        let removed = playback_history_store::clear(&path)?.max(self.entries.len());
+        let removed = self
+            .saving
+            .write_directly(|| playback_history_store::clear(&path))?
+            .max(self.entries.len());
         self.entries.clear();
-        self.saving.written_directly();
         for visit in self.observed_sessions.values_mut() {
             visit.recorded_path = None;
         }
@@ -127,8 +129,8 @@ impl PlaybackHistoryState {
             return Ok(0);
         }
         if let Some(persistence_path) = &self.persistence_path {
-            playback_history_store::save(persistence_path, &retained)?;
-            self.saving.written_directly();
+            self.saving
+                .write_directly(|| playback_history_store::save(persistence_path, &retained))?;
         }
         self.entries = retained;
         self.revision = self.revision.wrapping_add(1);

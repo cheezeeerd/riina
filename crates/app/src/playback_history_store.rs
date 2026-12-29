@@ -217,6 +217,14 @@ pub(super) fn clear(path: &Path) -> Result<usize, HistoryStoreError> {
 }
 
 pub(crate) fn save(path: &Path, entries: &[Entry]) -> Result<(), HistoryStoreError> {
+    save_if(path, entries, || Some(()))
+}
+
+pub(super) fn save_if<G>(
+    path: &Path,
+    entries: &[Entry],
+    guard: impl FnOnce() -> Option<G>,
+) -> Result<(), HistoryStoreError> {
     if entries.iter().any(|entry| !entry.is_valid()) {
         return Err(HistoryStoreError::InvalidEntries);
     }
@@ -225,7 +233,12 @@ pub(crate) fn save(path: &Path, entries: &[Entry]) -> Result<(), HistoryStoreErr
         entries: Cow::Borrowed(entries),
     };
     let text = serde_json::to_string_pretty(&archive)?;
-    Ok(crate::platform::save_preferences(path, &text)?)
+    Ok(crate::platform::settings_file::save_bytes_if(
+        path,
+        text.as_bytes(),
+        guard,
+        || {},
+    )?)
 }
 
 #[cfg(test)]
