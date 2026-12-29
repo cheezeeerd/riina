@@ -16,6 +16,7 @@ pub(super) struct FolderMatcher<'a> {
     candidates: &'a [(PathBuf, String)],
     mode: AutoLoadMode,
     priority: Vec<String>,
+    direct: OnceCell<StemMatches<'a>>,
     series: OnceCell<SeriesMatches<'a>>,
     episodes: OnceCell<EpisodeMatches<'a>>,
     fuzzy: OnceCell<HashMap<&'a str, Vec<PathBuf>>>,
@@ -38,6 +39,7 @@ impl<'a> FolderMatcher<'a> {
                 .filter(|keyword| !keyword.is_empty())
                 .map(str::to_owned)
                 .collect(),
+            direct: OnceCell::new(),
             series: OnceCell::new(),
             episodes: OnceCell::new(),
             fuzzy: OnceCell::new(),
@@ -45,31 +47,47 @@ impl<'a> FolderMatcher<'a> {
     }
 
     pub(super) fn matching_files(&self, media_stem: &str) -> Vec<PathBuf> {
-        let mut found = self
-            .candidates
-            .iter()
-            .filter(|(_, stem)| matches_stem(media_stem, stem, self.mode))
-            .map(|(path, _)| path.clone())
-            .collect::<Vec<_>>();
-        if self.mode == AutoLoadMode::Intelligent && !self.candidates.is_empty() {
-            let episodes = self
-                .episodes
-                .get_or_init(|| EpisodeMatches::new(self.stems, self.candidates));
-            found.extend(episodes.for_media(media_stem));
-            let series = self
-                .series
-                .get_or_init(|| SeriesMatches::new(self.stems, self.candidates));
-            found.extend(series.for_media(media_stem));
-            found.sort();
-            found.dedup();
-            if found.is_empty() {
-                let fuzzy = self
-                    .fuzzy
-                    .get_or_init(|| fuzzy_matches(self.stems, self.candidates));
-                found = fuzzy.get(media_stem).cloned().unwrap_or_default();
-            }
+        if self.candidates.is_empty() {
+            return Vec::new();
         }
+        let mut found = match self.mode {
+            AutoLoadMode::Disabled => return Vec::new(),
+            AutoLoadMode::Filename => self
+                .candidates
+                .iter()
+                .filter(|(_, stem)| stem.contains(media_stem))
+                .map(|(path, _)| path.clone())
+                .collect(),
+            AutoLoadMode::Intelligent => self.intelligent_matches(media_stem),
+        };
         prioritize(&mut found, &self.priority);
+        found
+    }
+
+    fn intelligent_matches(&self, media_stem: &str) -> Vec<PathBuf> {
+        let direct = self
+            .direct
+            .get_or_init(|| StemMatches::new(self.candidates));
+        let mut found: Vec<_> = direct
+            .for_media(media_stem)
+            .map(|index| self.candidates[index].0.clone())
+            .collect();
+        let episodes = self
+            .episodes
+            .get_or_init(|| EpisodeMatches::new(self.stems, self.candidates));
+        found.extend(episodes.for_media(media_stem));
+        let series = self
+            .series
+            .get_or_init(|| SeriesMatches::new(self.stems, self.candidates));
+        found.extend(series.for_media(media_stem));
+        found.sort();
+        found.dedup();
+        if found.is_empty() {
+            let fuzzy = self
+                .fuzzy
+                .get_or_init(|| fuzzy_matches(self.stems, self.candidates, direct));
+            return fuzzy.get(media_stem).cloned().unwrap_or_default();
+        }
         found
     }
 }
@@ -96,18 +114,32 @@ fn prioritize(found: &mut Vec<PathBuf>, priority_keywords: &[String]) {
     found.truncate(MAX_MATCHED_SUBTITLES);
 }
 
-fn matches_stem(media: &str, subtitle: &str, mode: AutoLoadMode) -> bool {
-    match mode {
-        AutoLoadMode::Disabled => false,
-        AutoLoadMode::Filename => subtitle.contains(media),
-        AutoLoadMode::Intelligent => {
-            subtitle == media
-                || subtitle.strip_prefix(media).is_some_and(|suffix| {
-                    suffix.chars().next().is_none_or(|character| {
-                        matches!(character, '.' | '_' | '-' | ' ' | '[' | '(')
-                    })
-                })
-        }
+// Keep the original subtitle indices for the fuzzy matcher and priority ties.
+struct StemMatches<'a>(Vec<(&'a str, usize)>);
+
+impl<'a> StemMatches<'a> {
+    fn new(subtitles: &'a [(PathBuf, String)]) -> Self {
+        let mut stems: Vec<_> = subtitles
+            .iter()
+            .enumerate()
+            .map(|(index, (_, stem))| (stem.as_str(), index))
+            .collect();
+        stems.sort_unstable();
+        Self(stems)
+    }
+
+    fn for_media(&self, media: &str) -> impl Iterator<Item = usize> {
+        let start = self.0.partition_point(|(stem, _)| *stem < media);
+        self.0[start..]
+            .iter()
+            .map_while(move |(stem, index)| Some((stem.strip_prefix(media)?, *index)))
+            .filter(|(suffix, _)| {
+                suffix
+                    .chars()
+                    .next()
+                    .is_none_or(|character| matches!(character, '.' | '_' | '-' | ' ' | '[' | '('))
+            })
+            .map(|(_, index)| index)
     }
 }
 
@@ -286,26 +318,23 @@ fn series_split_offsets(stems: &[String]) -> Vec<usize> {
 fn fuzzy_matches<'a>(
     sibling_stems: &'a [String],
     subtitles: &[(PathBuf, String)],
+    direct: &StemMatches<'_>,
 ) -> HashMap<&'a str, Vec<PathBuf>> {
-    let unmatched_subtitles = subtitles
+    let mut unmatched_media = Vec::new();
+    let mut matched = vec![false; subtitles.len()];
+    for (index, media) in sibling_stems.iter().enumerate() {
+        let mut matches = direct.for_media(media).peekable();
+        if matches.peek().is_none() {
+            unmatched_media.push(index);
+        }
+        for candidate in matches {
+            matched[candidate] = true;
+        }
+    }
+    let unmatched_subtitles = matched
         .iter()
         .enumerate()
-        .filter(|(_, (_, subtitle))| {
-            !sibling_stems
-                .iter()
-                .any(|media| matches_stem(media, subtitle, AutoLoadMode::Intelligent))
-        })
-        .map(|(index, _)| index)
-        .collect::<Vec<_>>();
-    let unmatched_media = sibling_stems
-        .iter()
-        .enumerate()
-        .filter(|(_, media)| {
-            !subtitles
-                .iter()
-                .any(|(_, subtitle)| matches_stem(media, subtitle, AutoLoadMode::Intelligent))
-        })
-        .map(|(index, _)| index)
+        .filter_map(|(index, matched)| (!matched).then_some(index))
         .collect::<Vec<_>>();
     if unmatched_media.is_empty()
         || unmatched_subtitles.is_empty()

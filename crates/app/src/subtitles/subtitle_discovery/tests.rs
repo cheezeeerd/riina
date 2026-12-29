@@ -304,3 +304,22 @@ fn episode_matching_keeps_all_spellings_of_one_number_separate_from_ten() {
     assert_eq!(all[&first], [french, english]);
     assert_eq!(all[&tenth], [later]);
 }
+
+#[test]
+fn intelligent_prefix_lookup_skips_other_titles_without_missing_later_suffixes() {
+    let tree = TestTree::new();
+    let media = tree.file("Night.mkv");
+    let exact = tree.file("subs/Night.srt");
+    tree.file("subs/Night!fall.srt");
+    let english = tree.file("subs/Night.en.srt");
+    tree.file("subs/Night2.srt");
+    let french = tree.file("subs/Night[fr].srt");
+    tree.file("subs/Nightfall.srt");
+    let spanish = tree.file("subs/Night_es.srt");
+    let settings = preferences(AutoLoadMode::Intelligent, "subs");
+
+    assert_eq!(
+        find_matching_files(&media, &settings),
+        [english, exact, french, spanish]
+    );
+}
